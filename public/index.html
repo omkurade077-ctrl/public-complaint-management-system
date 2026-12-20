@@ -1,0 +1,1697 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-slate-100">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>All-India Public Infrastructure Assist & Monitoring System (IP-AMS)</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        indSaffron: '#FF9933',
+                        indWhite: '#FFFFFF',
+                        indGreen: '#138808',
+                        indNavy: '#000080',
+                        indSky: '#0284C7',
+                        govBlue: '#0F172A',
+                        govSky: '#0284C7',
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'Segoe UI', 'Roboto', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Leaflet CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Chart.js for State & Department Analytics -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        .leaflet-popup-content-wrapper {
+            border-radius: 12px;
+            padding: 4px;
+            box-shadow: 0 10px 25px -5px rgba(0,0,0,0.25);
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        .map-container {
+            min-height: 420px;
+            height: 100%;
+            width: 100%;
+            z-index: 1;
+        }
+    </style>
+</head>
+<body class="h-full flex flex-col font-sans text-slate-800 antialiased selection:bg-amber-200">
+
+    <header class="bg-slate-900 text-white border-b-4 border-indSaffron sticky top-0 z-40 shadow-lg">
+        <!-- Indian Flag Tricolor Accent Banner -->
+        <div class="h-1.5 w-full bg-gradient-to-r from-indSaffron via-white to-indGreen"></div>
+
+        <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-20">
+                <!-- Branding & Emblem -->
+                <div class="flex items-center space-x-3">
+                    <div class="flex-shrink-0 bg-white p-1 rounded-full shadow-inner border border-amber-300">
+                        <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-slate-950 flex items-center justify-center text-amber-400 font-bold border border-slate-700">
+                            <i class="fa-solid fa-landmark-flag text-xl sm:text-2xl"></i>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="flex items-center space-x-2">
+                            <span class="text-[10px] font-extrabold uppercase tracking-widest text-amber-300 bg-slate-950 px-2 py-0.5 rounded border border-slate-700" id="govtHeaderTag">
+                                Government of India • National Portal
+                            </span>
+                            <span id="backendStatusBadge" class="text-[10px] font-semibold text-amber-300 hidden md:inline-flex items-center">
+                                <span id="backendStatusDot" class="w-2 h-2 rounded-full bg-amber-400 inline-block mr-1.5 animate-pulse"></span>
+                                <span id="backendStatusText">Connecting to API...</span>
+                            </span>
+                        </div>
+                        <h1 class="text-base sm:text-xl font-bold tracking-tight text-white line-clamp-1" id="portalTitle">
+                            Public Infrastructure Assist & Monitoring System
+                        </h1>
+                        <p class="text-xs text-slate-400 hidden lg:block" id="portalSub">
+                            ರಾಷ್ಟ್ರೀಯ ಸಾರ್ವಜನಿಕ ಮೂಲಸೌಕರ್ಯ ಸೌಲಭ್ಯ ಮತ್ತು ನಿರ್ವಹಣೆ ವ್ಯವಸ್ಥೆ • National Digital Grievance Matrix
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Right Utility Bar -->
+                <div class="flex items-center space-x-2 sm:space-x-3">
+                    <!-- Language Switcher -->
+                    <select id="langSelect" onchange="setLanguage(this.value)" class="bg-slate-800 text-xs text-white border border-slate-700 rounded-lg px-2.5 py-1.5 font-semibold outline-none focus:ring-1 focus:ring-indSaffron">
+                        <option value="EN">English</option>
+                        <option value="HI">हिन्दी (Hindi)</option>
+                        <option value="KN">ಕನ್ನಡ (Kannada)</option>
+                        <option value="TA">தமிழ் (Tamil)</option>
+                        <option value="MR">मराठी (Marathi)</option>
+                    </select>
+
+                    <!-- Auth Profile / Popup Trigger Button -->
+                    <div id="authHeaderContainer">
+                        <button onclick="openLoginModal()" class="bg-indSaffron hover:bg-amber-600 text-slate-950 font-bold px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg text-xs sm:text-sm shadow transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-user-lock"></i>
+                            <span id="navLoginBtnText">Login / Access</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Navigation Tabs -->
+        <nav class="bg-slate-950 border-t border-slate-800 px-2 sm:px-6 overflow-x-auto custom-scrollbar">
+            <div class="max-w-7xl mx-auto flex space-x-1 sm:space-x-3 min-w-max">
+                <button onclick="switchTab('report')" id="tab-report" class="nav-tab active flex items-center space-x-2 px-3.5 py-3 text-xs sm:text-sm font-semibold border-b-2 border-indSaffron text-indSaffron transition">
+                    <i class="fa-solid fa-pen-to-square"></i>
+                    <span data-i18n="navReport">File All-India Complaint</span>
+                </button>
+                <button onclick="switchTab('map')" id="tab-map" class="nav-tab flex items-center space-x-2 px-3.5 py-3 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-300 hover:text-white transition">
+                    <i class="fa-solid fa-map-location-dot"></i>
+                    <span data-i18n="navMap">National GIS Map View</span>
+                </button>
+                <button onclick="switchTab('track')" id="tab-track" class="nav-tab flex items-center space-x-2 px-3.5 py-3 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-300 hover:text-white transition">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <span data-i18n="navTrack">Track Ticket Status</span>
+                </button>
+                <button onclick="switchTab('official')" id="tab-official" class="nav-tab flex items-center space-x-2 px-3.5 py-3 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-300 hover:text-white transition">
+                    <i class="fa-solid fa-gauge-high"></i>
+                    <span data-i18n="navOfficial">Government Official Portal</span>
+                    <span id="officerBadgeTab" class="ml-1 px-1.5 py-0.2 bg-indSaffron text-slate-950 font-black text-[10px] rounded hidden">OFFICER</span>
+                </button>
+            </div>
+        </nav>
+    </header>
+
+    <!-- Emergency SLA Control Helpline Ribbon -->
+    <div class="bg-slate-800 text-slate-200 font-semibold px-4 py-1.5 text-xs flex justify-between items-center border-b border-slate-700 shadow-inner">
+        <div class="max-w-7xl mx-auto w-full flex justify-between items-center">
+            <span class="flex items-center gap-2 line-clamp-1">
+                <i class="fa-solid fa-shield-halved text-amber-400"></i>
+                <span id="emergencyText">National Infrastructure Emergency Helpline: Call 112 / MoRTH Helpline 1033 / DISCOM 1912</span>
+            </span>
+            <span class="hidden md:inline-block font-mono text-[11px] bg-slate-900 border border-slate-700 text-amber-300 px-2 py-0.5 rounded">
+                Pan-India SLA: 24h - 72h
+            </span>
+        </div>
+    </div>
+
+    <main class="flex-grow max-w-7xl w-full mx-auto p-3 sm:p-6 lg:p-8">
+
+        <!-- TAB 1: ALL-INDIA COMPLAINT REGISTRATION -->
+        <section id="sec-report" class="tab-content block space-y-6">
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="bg-gradient-to-r from-slate-950 via-slate-900 to-indigo-950 px-6 py-4 text-white flex justify-between items-center">
+                    <div>
+                        <h2 class="text-base sm:text-xl font-bold flex items-center gap-2">
+                            <i class="fa-solid fa-bullhorn text-indSaffron"></i>
+                            <span data-i18n="formTitle">National Infrastructure Grievance Portal</span>
+                        </h2>
+                        <p class="text-xs text-slate-300 mt-0.5" data-i18n="formSub">
+                            Multi-tiered dispatch across State PWD, DISCOMs, Urban Local Bodies, Gram Panchayats & Water Boards
+                        </p>
+                    </div>
+                    <span class="text-xs bg-slate-800 text-amber-300 font-mono px-3 py-1 rounded-full border border-slate-700 hidden sm:inline-block">
+                        Ref: IND-2026
+                    </span>
+                </div>
+
+                <form id="complaintForm" onsubmit="handleCitizenSubmit(event)" class="p-4 sm:p-8 space-y-6">
+                    
+                    <!-- Hierarchical Location Matrix (State -> District -> Taluka -> Hobli -> Village -> Pincode) -->
+                    <div class="bg-slate-50 p-4 sm:p-5 rounded-2xl border border-slate-200 space-y-4">
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
+                            <i class="fa-solid fa-sitemap text-indSky"></i>
+                            <span>Administrative Hierarchy Location Detail</span>
+                        </h3>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                            <!-- State -->
+                            <div>
+                                <label class="block text-xs font-bold uppercase text-slate-600 mb-1">State / Union Territory <span class="text-red-500">*</span></label>
+                                <select id="stateSelect" required onchange="onStateChange()" class="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-xs font-medium focus:ring-2 focus:ring-indSky outline-none">
+                                    <option value="" disabled selected>-- Select State --</option>
+                                </select>
+                            </div>
+
+                            <!-- District -->
+                            <div>
+                                <label class="block text-xs font-bold uppercase text-slate-600 mb-1">District <span class="text-red-500">*</span></label>
+                                <select id="districtSelect" required onchange="onDistrictChange()" class="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-xs font-medium focus:ring-2 focus:ring-indSky outline-none">
+                                    <option value="" disabled selected>-- Select District --</option>
+                                </select>
+                            </div>
+
+                            <!-- Taluka / Sub-District -->
+                            <div>
+                                <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Taluka / Tehsil <span class="text-red-500">*</span></label>
+                                <select id="talukaSelect" required onchange="onTalukaChange()" class="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-xs font-medium focus:ring-2 focus:ring-indSky outline-none">
+                                    <option value="" disabled selected>-- Select Taluka --</option>
+                                </select>
+                            </div>
+
+                            <!-- Hobli / Revenue Circle -->
+                            <div>
+                                <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Hobli / Circle / Block <span class="text-red-500">*</span></label>
+                                <select id="hobliSelect" required onchange="onHobliChange()" class="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-xs font-medium focus:ring-2 focus:ring-indSky outline-none">
+                                    <option value="" disabled selected>-- Select Hobli / Block --</option>
+                                </select>
+                            </div>
+
+                            <!-- Village / Gram Panchayat / Ward -->
+                            <div>
+                                <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Village / Ward / GP <span class="text-red-500">*</span></label>
+                                <select id="villageSelect" required class="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-xs font-medium focus:ring-2 focus:ring-indSky outline-none">
+                                    <option value="" disabled selected>-- Select Village / Ward --</option>
+                                </select>
+                            </div>
+
+                            <!-- Pincode -->
+                            <div>
+                                <label class="block text-xs font-bold uppercase text-slate-600 mb-1">6-Digit Pincode <span class="text-red-500">*</span></label>
+                                <input type="text" id="pincodeInput" maxlength="6" pattern="[0-9]{6}" required placeholder="590001" class="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-xs font-mono focus:ring-2 focus:ring-indSky outline-none">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Category & Issue Specifications -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <!-- Category Selector -->
+                        <div>
+                            <label class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
+                                <span data-i18n="labelCategory">Infrastructure Domain</span> <span class="text-red-500">*</span>
+                            </label>
+                            <select id="categorySelect" required class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm focus:ring-2 focus:ring-indSky outline-none font-medium">
+                                <option value="" disabled selected>-- Select Infrastructure Category --</option>
+                                <option value="Roads & Bridges (PWD)">🛣️ Roads, Highway Potholes & Footpaths (PWD / NHAI)</option>
+                                <option value="Electricity & Streetlights">💡 Power Grid, Transformer & Streetlights (DISCOM / KPTCL)</option>
+                                <option value="Water Supply & Pipeline">🚿 Water Main Leakage & Canal Supply (Water Board)</option>
+                                <option value="Drainage & Sanitation">🌊 Sewage Overflow & Stormwater Drains (Gram Panchayat / ULB)</option>
+                                <option value="Public Transport & Rail">🚌 Bus Shelters, Rail Infrastructure & Crossings</option>
+                                <option value="Solid Waste Management">🗑️ Municipal Garbage Dumps & Sanitations</option>
+                            </select>
+                        </div>
+
+                        <!-- Urgency Priority -->
+                        <div>
+                            <label class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
+                                <span data-i18n="labelPriority">Hazard Urgency Level</span> <span class="text-red-500">*</span>
+                            </label>
+                            <div class="grid grid-cols-3 gap-2">
+                                <label class="border border-slate-300 rounded-xl p-2.5 flex flex-col items-center justify-center cursor-pointer hover:bg-slate-50 has-[:checked]:bg-emerald-50 has-[:checked]:border-emerald-500 has-[:checked]:text-emerald-700 transition">
+                                    <input type="radio" name="priority" value="Low" class="sr-only" checked>
+                                    <span class="text-xs font-bold">Low</span>
+                                    <span class="text-[10px] text-slate-400">Regular SLA</span>
+                                </label>
+                                <label class="border border-slate-300 rounded-xl p-2.5 flex flex-col items-center justify-center cursor-pointer hover:bg-slate-50 has-[:checked]:bg-amber-50 has-[:checked]:border-amber-500 has-[:checked]:text-amber-700 transition">
+                                    <input type="radio" name="priority" value="Medium" class="sr-only">
+                                    <span class="text-xs font-bold">Medium</span>
+                                    <span class="text-[10px] text-slate-400">Traffic Obstacle</span>
+                                </label>
+                                <label class="border border-slate-300 rounded-xl p-2.5 flex flex-col items-center justify-center cursor-pointer hover:bg-slate-50 has-[:checked]:bg-red-50 has-[:checked]:border-red-500 has-[:checked]:text-red-700 transition">
+                                    <input type="radio" name="priority" value="Urgent" class="sr-only">
+                                    <span class="text-xs font-bold">Urgent</span>
+                                    <span class="text-[10px] text-slate-400">Public Danger</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Citizen Phone -->
+                        <div>
+                            <label class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
+                                <span>Citizen Contact Phone</span> <span class="text-red-500">*</span>
+                            </label>
+                            <div class="relative">
+                                <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400 font-bold text-sm">+91</span>
+                                <input type="tel" id="contactPhone" pattern="[0-9]{10}" placeholder="9876543210" required class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 pl-12 text-sm focus:ring-2 focus:ring-indSky outline-none font-mono">
+                            </div>
+                        </div>
+
+                        <!-- Street Landmark Address -->
+                        <div>
+                            <label class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
+                                <span>Specific Street / Landmark Address</span> <span class="text-red-500">*</span>
+                            </label>
+                            <input type="text" id="addressInput" required placeholder="e.g. Near Bus Stand Circle, Main Market Road" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm focus:ring-2 focus:ring-indSky outline-none">
+                        </div>
+                    </div>
+
+                    <!-- GIS Map Location Picker -->
+                    <div class="space-y-2">
+                        <div class="flex items-center justify-between">
+                            <label class="block text-xs font-bold uppercase tracking-wider text-slate-700">
+                                <span>Pinpoint Coordinates on Interactive Map</span> <span class="text-red-500">*</span>
+                            </label>
+                            <button type="button" onclick="detectGPSLocation()" class="text-xs bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-300 font-semibold px-3 py-1 rounded-lg flex items-center gap-1 transition">
+                                <i class="fa-solid fa-crosshairs"></i>
+                                <span>Auto-Detect My GPS</span>
+                            </button>
+                        </div>
+                        
+                        <div class="rounded-xl border border-slate-300 overflow-hidden shadow-inner relative">
+                            <div id="formMap" class="map-container h-52 w-full bg-slate-200"></div>
+                        </div>
+                        <input type="hidden" id="latInput" value="20.5937">
+                        <input type="hidden" id="lngInput" value="78.9629">
+                    </div>
+
+                    <!-- Problem Description & Image Preview -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                            <label class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
+                                <span>Issue Description & Details</span> <span class="text-red-500">*</span>
+                            </label>
+                            <textarea id="descInput" rows="4" required placeholder="Provide concise details about the damage, hazard, or repair needed..." class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm focus:ring-2 focus:ring-indSky outline-none"></textarea>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
+                                <span>Upload Geo-tagged Evidence Photo (Max 5 MB)</span>
+                            </label>
+                            <div class="flex items-start space-x-4">
+                                <label class="flex-1 border-2 border-dashed border-slate-300 hover:border-indSky rounded-xl p-4 flex flex-col items-center justify-center cursor-pointer bg-slate-50 transition min-h-[110px]">
+                                    <i class="fa-solid fa-camera-retro text-2xl text-slate-400 mb-1"></i>
+                                    <span class="text-xs text-slate-600 font-medium">Select photo from device</span>
+                                    <input type="file" id="photoInput" accept="image/jpeg,image/png,image/webp,image/gif" class="hidden" onchange="previewCitizenImage(event)">
+                                </label>
+                                <div id="imagePreviewContainer" class="w-28 h-28 rounded-xl border border-slate-300 bg-slate-100 hidden relative overflow-hidden flex-shrink-0">
+                                    <img id="imagePreview" src="" class="w-full h-full object-cover" alt="Preview">
+                                    <button type="button" onclick="clearPhotoPreview()" class="absolute top-1 right-1 bg-red-600 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs">×</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="pt-4 border-t border-slate-100 flex items-center justify-end space-x-3">
+                        <button type="reset" onclick="clearPhotoPreview()" class="px-5 py-2.5 rounded-xl border border-slate-300 text-slate-600 font-semibold text-xs hover:bg-slate-100 transition">
+                            Reset Form
+                        </button>
+                        <button type="submit" id="submitComplaintBtn" class="px-6 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs sm:text-sm shadow-md flex items-center space-x-2 transition">
+                            <i class="fa-solid fa-paper-plane text-indSaffron"></i>
+                            <span>Submit National Grievance Ticket</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- TAB 2: NATIONAL GIS MAP NAVIGATION SYSTEM -->
+        <section id="sec-map" class="tab-content hidden space-y-4">
+            <!-- Filter Bar -->
+            <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex flex-wrap gap-3 items-center justify-between">
+                <div class="flex items-center space-x-2">
+                    <i class="fa-solid fa-filter text-slate-500"></i>
+                    <span class="text-xs font-bold uppercase text-slate-700">National Map Filter:</span>
+                </div>
+
+                <div class="flex flex-wrap gap-2 text-xs">
+                    <select id="mapFilterState" onchange="applyLiveMapFilters()" class="bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 font-semibold outline-none">
+                        <option value="ALL">All States</option>
+                    </select>
+
+                    <select id="mapFilterStatus" onchange="applyLiveMapFilters()" class="bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 font-semibold outline-none">
+                        <option value="ALL">All Ticket Statuses</option>
+                        <option value="Pending">Pending (Red)</option>
+                        <option value="Under Review">Under Review (Orange)</option>
+                        <option value="Work Assigned">Work Assigned (Blue)</option>
+                        <option value="Resolved">Resolved (Green)</option>
+                    </select>
+
+                    <button onclick="refreshLiveMap()" class="bg-sky-600 hover:bg-sky-700 text-white px-3 py-2 rounded-lg font-bold transition flex items-center gap-1">
+                        <i class="fa-solid fa-arrows-rotate"></i> Refresh Data
+                    </button>
+
+                    <button onclick="resetIndiaMapView()" class="bg-slate-900 hover:bg-slate-800 text-white px-3 py-2 rounded-lg font-bold transition flex items-center gap-1">
+                        <i class="fa-solid fa-rotate-right"></i> Reset India Bound
+                    </button>
+                </div>
+            </div>
+
+            <!-- Leaflet Interactive Map Box -->
+            <div class="relative bg-slate-900 rounded-2xl shadow-md border border-slate-200 overflow-hidden h-[600px] w-full">
+                <div id="liveMap" class="map-container"></div>
+
+                <!-- Legend Overlay -->
+                <div class="absolute bottom-4 left-4 z-[400] bg-white/95 backdrop-blur-md p-3 rounded-xl shadow-lg border border-slate-200 text-xs space-y-1.5 pointer-events-auto">
+                    <div class="font-bold text-slate-800 border-b border-slate-200 pb-1 mb-1">Status Color Key</div>
+                    <div class="flex items-center space-x-2"><span class="w-3 h-3 rounded-full bg-red-600 inline-block"></span><span class="text-slate-700">Pending / Hazard</span></div>
+                    <div class="flex items-center space-x-2"><span class="w-3 h-3 rounded-full bg-amber-500 inline-block"></span><span class="text-slate-700">Under Review</span></div>
+                    <div class="flex items-center space-x-2"><span class="w-3 h-3 rounded-full bg-sky-500 inline-block"></span><span class="text-slate-700">Work Assigned</span></div>
+                    <div class="flex items-center space-x-2"><span class="w-3 h-3 rounded-full bg-emerald-600 inline-block"></span><span class="text-slate-700">Resolved & Fixed</span></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 3: TRACK COMPLAINT TICKET -->
+        <section id="sec-track" class="tab-content hidden space-y-6">
+            <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                <h2 class="text-lg font-bold text-slate-800 mb-2 flex items-center gap-2">
+                    <i class="fa-solid fa-magnifying-glass text-indSky"></i>
+                    <span>Track Ticket Status across India</span>
+                </h2>
+                <p class="text-xs text-slate-500 mb-4">Enter National Ticket ID (e.g., IND-2026-89412) or 10-digit mobile number</p>
+
+                <div class="flex flex-col sm:flex-row gap-3">
+                    <div class="relative flex-1">
+                        <input type="text" id="trackSearchInput" onkeydown="if(event.key==='Enter') searchTicketStatus()" placeholder="Enter Ticket ID (IND-2026-XXXXX) or Phone..." class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 pl-10 text-sm focus:ring-2 focus:ring-indSky outline-none font-mono">
+                        <i class="fa-solid fa-ticket absolute left-3.5 top-3.5 text-slate-400"></i>
+                    </div>
+                    <button onclick="searchTicketStatus()" class="bg-slate-900 hover:bg-slate-800 text-white font-bold px-6 py-3 rounded-xl transition text-xs sm:text-sm flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-search"></i>
+                        <span>Search Database</span>
+                    </button>
+                </div>
+
+                <!-- Multiple Matches Picker (when searching by phone) -->
+                <div id="trackMatchesBar" class="hidden mt-4 pt-3 border-t border-slate-100">
+                    <p class="text-[11px] font-bold uppercase text-slate-500 mb-2">Multiple tickets found for this query:</p>
+                    <div id="trackMatchesList" class="flex flex-wrap gap-2"></div>
+                </div>
+            </div>
+
+            <!-- Detail Display -->
+            <div id="ticketDetailCard" class="hidden bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-6">
+                <div class="flex flex-wrap items-center justify-between border-b border-slate-100 pb-4 gap-2">
+                    <div>
+                        <div class="flex items-center space-x-2">
+                            <span id="detailTicketId" class="text-lg font-mono font-black text-slate-900">IND-2026-89412</span>
+                            <span id="detailBadgeStatus" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800">Under Review</span>
+                        </div>
+                        <p id="detailCategory" class="text-xs font-medium text-slate-500 mt-1">Roads & Bridges • Belagavi, Karnataka</p>
+                    </div>
+
+                    <div class="text-right">
+                        <p class="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Department SLA Standard</p>
+                        <p id="detailSLA" class="text-xs font-bold text-slate-700">Within 48 Hours</p>
+                    </div>
+                </div>
+
+                <!-- Step Timeline -->
+                <div>
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">Resolution Progress Step</h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-4 gap-3" id="timelineStepContainer">
+                        <!-- Populated dynamically -->
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200 text-xs">
+                    <div>
+                        <p class="text-[10px] text-slate-400 font-bold uppercase">Administrative Hierarchy</p>
+                        <p id="detailAdminHierarchy" class="font-bold text-slate-800 mt-0.5"></p>
+                    </div>
+                    <div>
+                        <p class="text-[10px] text-slate-400 font-bold uppercase">Jurisdiction Authority</p>
+                        <p id="detailDept" class="font-medium text-slate-800 mt-0.5"></p>
+                    </div>
+                    <div class="md:col-span-2">
+                        <p class="text-[10px] text-slate-400 font-bold uppercase">Issue Summary</p>
+                        <p id="detailDesc" class="text-slate-700 mt-0.5"></p>
+                    </div>
+                    <div id="detailPhotoContainer" class="md:col-span-2 border-t border-slate-200 pt-3 hidden">
+                        <p class="text-[10px] text-slate-500 font-bold uppercase mb-2">Uploaded Evidence Photo</p>
+                        <a id="detailPhotoLink" href="#" target="_blank" rel="noopener">
+                            <img id="detailPhotoImg" src="" alt="Complaint evidence" class="max-h-64 rounded-xl border border-slate-300 shadow-sm object-cover">
+                        </a>
+                    </div>
+                    <div id="detailNotesContainer" class="md:col-span-2 border-t border-slate-200 pt-2 hidden">
+                        <p class="text-[10px] text-emerald-700 font-bold uppercase">Officer Remarks / Work Proof</p>
+                        <p id="detailNotes" class="text-slate-800 mt-0.5 font-semibold"></p>
+                    </div>
+                </div>
+
+                <!-- Audit Trail History from SQLite ticket_history -->
+                <div id="detailHistorySection" class="hidden">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">Database Audit Trail</h3>
+                    <div id="detailHistoryList" class="space-y-2"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 4: OFFICIAL DASHBOARD -->
+        <section id="sec-official" class="tab-content hidden space-y-6">
+            <!-- Officer Welcome Ribbon -->
+            <div class="bg-gradient-to-r from-slate-950 via-slate-900 to-indigo-950 text-white p-6 rounded-2xl shadow-md border border-slate-700 flex flex-wrap justify-between items-center gap-4">
+                <div class="flex items-center space-x-4">
+                    <div class="w-12 h-12 rounded-full bg-indSaffron text-slate-950 flex items-center justify-center font-bold text-xl shadow">
+                        <i class="fa-solid fa-user-shield"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center space-x-2">
+                            <h2 class="text-lg font-bold" id="officerNameDisplay">National Nodal Officer</h2>
+                            <span class="text-[10px] bg-slate-800 border border-slate-600 text-amber-300 font-bold px-2 py-0.5 rounded" id="officerDeptDisplay">PWD / Multi-Department</span>
+                        </div>
+                        <p class="text-xs text-slate-300">Authenticated via JWT • Pan-India Executive SLA Monitoring Command Center</p>
+                    </div>
+                </div>
+
+                <div class="flex items-center space-x-3">
+                    <button onclick="renderOfficialDashboard()" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs rounded-xl border border-slate-600 transition">
+                        <i class="fa-solid fa-arrows-rotate mr-1"></i> Refresh
+                    </button>
+                    <button onclick="handleOfficialLogout()" class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl transition shadow">
+                        <i class="fa-solid fa-right-from-bracket mr-1"></i> Logout Officer
+                    </button>
+                </div>
+            </div>
+
+            <!-- KPI Cards -->
+            <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                    <p class="text-[11px] text-slate-500 font-bold uppercase">National Total Complaints</p>
+                    <p class="text-2xl font-black text-slate-900 mt-1" id="kpiTotal">0</p>
+                </div>
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                    <p class="text-[11px] text-slate-500 font-bold uppercase">Pending Action</p>
+                    <p class="text-2xl font-black text-red-600 mt-1" id="kpiPending">0</p>
+                </div>
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                    <p class="text-[11px] text-slate-500 font-bold uppercase">Work Assigned</p>
+                    <p class="text-2xl font-black text-sky-600 mt-1" id="kpiAssigned">0</p>
+                </div>
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                    <p class="text-[11px] text-slate-500 font-bold uppercase">Resolved & Fixed</p>
+                    <p class="text-2xl font-black text-emerald-600 mt-1" id="kpiResolved">0</p>
+                </div>
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm col-span-2 lg:col-span-1">
+                    <p class="text-[11px] text-slate-500 font-bold uppercase">Average SLA Resolution</p>
+                    <p class="text-2xl font-black text-amber-600 mt-1" id="kpiAvgDays">0.0 Days</p>
+                </div>
+            </div>
+
+            <!-- Analytics Charts -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-2">
+                    <h3 class="text-sm font-bold text-slate-800">Complaints Volume by State</h3>
+                    <div class="h-56 relative">
+                        <canvas id="stateChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-2">
+                    <h3 class="text-sm font-bold text-slate-800">Status Breakdown Distribution</h3>
+                    <div class="h-56 relative">
+                        <canvas id="statusChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Official Managed Matrix Table -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden space-y-4 p-4 sm:p-6">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                    <div>
+                        <h3 class="font-bold text-slate-800 text-base">National Grievances Action Matrix</h3>
+                        <p class="text-xs text-slate-500">Assign engineers, update work statuses, and attach resolution notes</p>
+                    </div>
+
+                    <!-- Filter -->
+                    <div class="flex gap-2 text-xs">
+                        <select id="officialStateFilter" onchange="renderOfficialTable()" class="bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 font-semibold outline-none">
+                            <option value="ALL">All States</option>
+                        </select>
+                        <select id="officialStatusFilter" onchange="renderOfficialTable()" class="bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 font-semibold outline-none">
+                            <option value="ALL">All Statuses</option>
+                            <option value="Pending">Pending</option>
+                            <option value="Under Review">Under Review</option>
+                            <option value="Work Assigned">Work Assigned</option>
+                            <option value="Resolved">Resolved</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto custom-scrollbar">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-100 text-slate-600 uppercase font-bold text-[10px] border-b border-slate-200">
+                            <tr>
+                                <th class="p-3">Ticket ID</th>
+                                <th class="p-3">Category</th>
+                                <th class="p-3">State & District</th>
+                                <th class="p-3">Taluka / Hobli / Village</th>
+                                <th class="p-3">Pincode</th>
+                                <th class="p-3">Status</th>
+                                <th class="p-3">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="officialTableBody" class="divide-y divide-slate-100 font-medium">
+                            <!-- Rendered dynamically -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- INITIAL MANDATORY / USER LOGIN POPUP MODAL -->
+    <div id="loginModal" class="fixed inset-0 bg-slate-950/75 backdrop-blur-md z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl border border-slate-200 transform transition-all">
+            
+            <!-- Modal Header Banner -->
+            <div class="bg-gradient-to-r from-slate-950 via-slate-900 to-indigo-950 text-white p-6 text-center relative border-b-4 border-indSaffron">
+                <button onclick="closeLoginModal()" class="absolute top-4 right-4 text-slate-400 hover:text-white text-xl">×</button>
+                <div class="w-14 h-14 rounded-full bg-slate-900 text-indSaffron border-2 border-amber-400 flex items-center justify-center mx-auto text-2xl font-bold mb-2 shadow">
+                    <i class="fa-solid fa-building-flag"></i>
+                </div>
+                <h2 class="text-xl font-black tracking-tight">IP-AMS Portal Access</h2>
+                <p class="text-xs text-slate-300 mt-1">Select your access role to proceed to National Infrastructure Network</p>
+            </div>
+
+            <!-- Modal Content & Role Toggle -->
+            <div class="p-6 space-y-6">
+                
+                <!-- Role Selector Tabs inside Modal -->
+                <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl border border-slate-200 text-xs font-bold text-center">
+                    <button id="modalRoleCitizenBtn" onclick="switchModalRole('citizen')" class="py-2.5 rounded-lg bg-white text-slate-900 shadow">
+                        <i class="fa-solid fa-user mr-1 text-indSky"></i> Citizen Access
+                    </button>
+                    <button id="modalRoleOfficerBtn" onclick="switchModalRole('officer')" class="py-2.5 rounded-lg text-slate-500 hover:text-slate-900">
+                        <i class="fa-solid fa-user-shield mr-1 text-indSaffron"></i> Govt Official Login
+                    </button>
+                </div>
+
+                <!-- CITIZEN ACCESS FORM -->
+                <div id="modalCitizenForm" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-slate-700 mb-1">Mobile Number for Access Record</label>
+                        <div class="relative">
+                            <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400 font-bold text-sm">+91</span>
+                            <input type="tel" id="citizenMobileInput" pattern="[0-9]{10}" maxlength="10" placeholder="Enter 10-digit mobile" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 pl-12 text-sm outline-none focus:ring-2 focus:ring-indSky">
+                        </div>
+                    </div>
+
+                    <button onclick="handleCitizenLogin()" class="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-sm transition shadow-md flex items-center justify-center gap-2">
+                        <span>Continue as Citizen</span>
+                        <i class="fa-solid fa-arrow-right"></i>
+                    </button>
+
+                    <p class="text-[11px] text-center text-slate-400">Or continue browsing maps & filing complaints directly without login.</p>
+                </div>
+
+                <!-- GOVT OFFICER FORM -->
+                <div id="modalOfficerForm" class="space-y-4 hidden">
+                    <div id="officerLoginError" class="hidden text-xs bg-red-50 border border-red-200 text-red-700 font-semibold px-3 py-2 rounded-lg"></div>
+                    <form onsubmit="handleOfficialLogin(event)" class="space-y-3">
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-slate-700 mb-1">Government Official Email</label>
+                            <input type="email" id="loginEmail" required value="official@gov.in" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs font-medium outline-none focus:ring-2 focus:ring-indSky">
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-slate-700 mb-1">Password</label>
+                            <input type="password" id="loginPass" required value="admin123" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs font-medium outline-none focus:ring-2 focus:ring-indSky">
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-slate-700 mb-1">State Jurisdiction</label>
+                            <select id="loginStateSelect" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs font-medium outline-none focus:ring-2 focus:ring-indSky">
+                                <option value="ALL">All-India Union Level</option>
+                                <option value="Karnataka">Karnataka State Level</option>
+                                <option value="Maharashtra">Maharashtra State Level</option>
+                                <option value="Tamil Nadu">Tamil Nadu State Level</option>
+                            </select>
+                        </div>
+
+                        <button type="submit" id="officerLoginBtn" class="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs sm:text-sm transition shadow-md">
+                            Authenticate Officer Credentials
+                        </button>
+                    </form>
+
+                    <!-- Quick Demo Role Presets (authenticate against real backend API) -->
+                    <div class="pt-3 border-t border-slate-200">
+                        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2 text-center">Quick Demo Login Presets</p>
+                        <div class="grid grid-cols-2 gap-2 text-[11px]">
+                            <button type="button" onclick="quickRoleLogin('pwd@gov.in', 'pwd123', 'Karnataka')" class="p-2 bg-slate-100 hover:bg-slate-200 rounded-lg text-slate-700 font-bold border border-slate-300">
+                                PWD Karnataka Engineer
+                            </button>
+                            <button type="button" onclick="quickRoleLogin('electricity@gov.in', 'discom123', 'Maharashtra')" class="p-2 bg-slate-100 hover:bg-slate-200 rounded-lg text-slate-700 font-bold border border-slate-300">
+                                DISCOM Power Officer
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- UPDATE STATUS MODAL FOR OFFICIALS -->
+    <div id="updateStatusModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 text-left space-y-4 shadow-2xl border border-slate-200">
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="font-bold text-slate-900 text-base">Update Complaint Ticket Status</h3>
+                <button onclick="closeUpdateModal()" class="text-slate-400 hover:text-slate-600 text-lg">×</button>
+            </div>
+
+            <div class="space-y-3 text-xs">
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Ticket ID</label>
+                    <input type="text" id="modalTargetId" readonly class="w-full bg-slate-100 border border-slate-300 rounded-lg p-2.5 font-mono font-bold text-slate-800">
+                </div>
+
+                <div id="modalEvidenceBox" class="hidden">
+                    <label class="block font-bold text-slate-700 mb-1">Evidence Photo</label>
+                    <a id="modalEvidenceLink" href="#" target="_blank" rel="noopener">
+                        <img id="modalEvidenceImg" src="" alt="Evidence" class="max-h-40 w-full object-cover rounded-lg border border-slate-300">
+                    </a>
+                </div>
+
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">New Resolution Status</label>
+                    <select id="modalNewStatus" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2.5 font-semibold text-slate-800 outline-none">
+                        <option value="Pending">Pending</option>
+                        <option value="Under Review">Under Review</option>
+                        <option value="Work Assigned">Work Assigned</option>
+                        <option value="Resolved">Resolved</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Field Engineer Action / Resolution Note</label>
+                    <textarea id="modalResolutionNote" rows="3" placeholder="Specify dispatch order, contractor assigned, or completion detail..." class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-xs outline-none"></textarea>
+                </div>
+            </div>
+
+            <div class="pt-3 border-t border-slate-100 flex justify-end space-x-2">
+                <button onclick="closeUpdateModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 font-semibold text-xs">Cancel</button>
+                <button onclick="saveTicketStatusUpdate()" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-lg transition">Save Updates</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // API base URL: uses relative path when served by Express
+        const API_BASE = window.location.protocol === 'file:' ? 'http://localhost:3000/api' : '/api';
+        const TOKEN_KEY = 'ip_ams_officer_token';
+
+        // Comprehensive Hierarchical Administrative Location Data across India
+        const INDIA_ADMIN_DATA = {
+            "Karnataka": {
+                coords: [15.3173, 75.7139],
+                districts: {
+                    "Belagavi": {
+                        "Belagavi Taluka": {
+                            "Tilakwadi Hobli": { villages: ["Ward 1 (RP Road)", "Ward 2 (Tilakwadi Circle)", "Gram Panchayat Shahapur"], pincode: "590006" },
+                            "Udyambag Hobli": { villages: ["Industrial Area Ward", "Gram Panchayat Majgaon"], pincode: "590008" }
+                        },
+                        "Gokak Taluka": {
+                            "Gokak Hobli": { villages: ["Gokak Falls Village", "Ward 4 City"], pincode: "591307" }
+                        }
+                    },
+                    "Bengaluru Urban": {
+                        "Bengaluru North": {
+                            "Yelahanka Hobli": { villages: ["Yelahanka New Town", "Jakkur Village"], pincode: "560064" },
+                            "Hebbal Hobli": { villages: ["Hebbal Circle", "Nagawara Ward"], pincode: "560024" }
+                        },
+                        "Bengaluru South": {
+                            "Jayanagar Hobli": { villages: ["Jayanagar 4th Block", "JP Nagar Ward"], pincode: "560041" }
+                        }
+                    },
+                    "Mysuru": {
+                        "Mysuru Taluka": {
+                            "Kasaba Hobli": { villages: ["VV Mohalla Ward", "Chamundipuram"], pincode: "570002" }
+                        }
+                    }
+                }
+            },
+            "Maharashtra": {
+                coords: [19.7515, 75.7139],
+                districts: {
+                    "Pune": {
+                        "Haveli Taluka": {
+                            "Kothrud Circle": { villages: ["Kothrud Ward 15", "Karve Nagar"], pincode: "411038" },
+                            "Hadapsar Circle": { villages: ["Magarpatta City", "Hadapsar GP"], pincode: "411028" }
+                        }
+                    },
+                    "Mumbai Suburban": {
+                        "Andheri Taluka": {
+                            "Andheri East Circle": { villages: ["MIDC Ward", "Marol Village"], pincode: "400093" }
+                        }
+                    }
+                }
+            },
+            "Tamil Nadu": {
+                coords: [11.1271, 78.6569],
+                districts: {
+                    "Chennai": {
+                        "Egmore Taluka": {
+                            "Egmore Circle": { villages: ["Ward 102 Egmore", "Pudupet"], pincode: "600008" }
+                        }
+                    },
+                    "Coimbatore": {
+                        "Coimbatore South": {
+                            "Madukkarai Circle": { villages: ["Madukkarai Ward", "Kuniyamuthur"], pincode: "641105" }
+                        }
+                    }
+                }
+            },
+            "Uttar Pradesh": {
+                coords: [26.8467, 80.9462],
+                districts: {
+                    "Lucknow": {
+                        "Lucknow Sadar": {
+                            "Hazratganj Circle": { villages: ["Hazratganj Ward", "Mahanagar GP"], pincode: "226001" }
+                        }
+                    }
+                }
+            },
+            "Delhi": {
+                coords: [28.7041, 77.1025],
+                districts: {
+                    "New Delhi": {
+                        "Connaught Place Sub-Division": {
+                            "Central Circle": { villages: ["Ward 1 CP", "Janpath Ward"], pincode: "110001" }
+                        }
+                    }
+                }
+            }
+        };
+
+        // Global State Variables
+        let tickets = [];
+        let trackedMatches = [];
+        let formMap = null;
+        let formMarker = null;
+        let liveMap = null;
+        let mapMarkersList = [];
+        let currentOfficer = null;
+        let authToken = localStorage.getItem(TOKEN_KEY) || null;
+        let activeTargetTicketId = null;
+
+        // Chart Instances
+        let stateChartInstance = null;
+        let statusChartInstance = null;
+
+        function escapeHtml(value) {
+            return String(value ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function resolveMediaUrl(url) {
+            if (!url) return '';
+            if (url.startsWith('http://') || url.startsWith('https://')) return url;
+            return window.location.protocol === 'file:' ? `http://localhost:3000${url}` : url;
+        }
+
+        async function apiFetch(endpoint, options = {}) {
+            const headers = { ...(options.headers || {}) };
+            if (authToken && !headers.Authorization) {
+                headers.Authorization = `Bearer ${authToken}`;
+            }
+            const response = await fetch(`${API_BASE}${endpoint}`, { ...options, headers });
+            const contentType = response.headers.get('content-type') || '';
+            const data = contentType.includes('application/json') ? await response.json() : {};
+            if (!response.ok) {
+                const err = new Error(data.error || `Request failed (${response.status})`);
+                err.status = response.status;
+                throw err;
+            }
+            return data;
+        }
+
+        async function checkBackendHealth() {
+            const badge = document.getElementById('backendStatusBadge');
+            const dot = document.getElementById('backendStatusDot');
+            const text = document.getElementById('backendStatusText');
+            try {
+                const health = await apiFetch('/health');
+                badge.className = 'text-[10px] font-semibold text-emerald-400 hidden md:inline-flex items-center';
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-400 inline-block mr-1.5 animate-pulse';
+                text.innerText = `SQLite API Live (${health.ticketsCount} tickets)`;
+            } catch (err) {
+                badge.className = 'text-[10px] font-semibold text-red-400 hidden md:inline-flex items-center';
+                dot.className = 'w-2 h-2 rounded-full bg-red-500 inline-block mr-1.5';
+                text.innerText = 'Backend API Offline';
+            }
+        }
+
+        async function loadTicketsFromBackend() {
+            try {
+                const data = await apiFetch('/tickets');
+                tickets = data.tickets || [];
+                return tickets;
+            } catch (err) {
+                console.error('Failed to load tickets:', err);
+                return [];
+            }
+        }
+
+        async function restoreOfficerSession() {
+            if (!authToken) return false;
+            try {
+                const data = await apiFetch('/auth/me');
+                currentOfficer = data.officer;
+                showOfficialHeaderBadge();
+                return true;
+            } catch (err) {
+                authToken = null;
+                currentOfficer = null;
+                localStorage.removeItem(TOKEN_KEY);
+                return false;
+            }
+        }
+
+        window.onload = async function() {
+            initAdminDropdowns();
+            initFormMap();
+
+            await checkBackendHealth();
+            await loadTicketsFromBackend();
+            const restored = await restoreOfficerSession();
+
+            if (!restored) {
+                openLoginModal();
+            }
+        };
+
+        // ADMIN CASCADE DROPDOWNS LOGIC
+        function initAdminDropdowns() {
+            const stateSel = document.getElementById('stateSelect');
+            const mapStateSel = document.getElementById('mapFilterState');
+            const offStateSel = document.getElementById('officialStateFilter');
+
+            stateSel.innerHTML = '<option value="" disabled selected>-- Select State --</option>';
+
+            Object.keys(INDIA_ADMIN_DATA).forEach(st => {
+                stateSel.innerHTML += `<option value="${escapeHtml(st)}">${escapeHtml(st)}</option>`;
+                mapStateSel.innerHTML += `<option value="${escapeHtml(st)}">${escapeHtml(st)}</option>`;
+                offStateSel.innerHTML += `<option value="${escapeHtml(st)}">${escapeHtml(st)}</option>`;
+            });
+        }
+
+        function onStateChange() {
+            const st = document.getElementById('stateSelect').value;
+            const distSel = document.getElementById('districtSelect');
+            distSel.innerHTML = '<option value="" disabled selected>-- Select District --</option>';
+            document.getElementById('talukaSelect').innerHTML = '<option value="" disabled selected>-- Select Taluka --</option>';
+            document.getElementById('hobliSelect').innerHTML = '<option value="" disabled selected>-- Select Hobli --</option>';
+            document.getElementById('villageSelect').innerHTML = '<option value="" disabled selected>-- Select Village --</option>';
+
+            if (INDIA_ADMIN_DATA[st]) {
+                Object.keys(INDIA_ADMIN_DATA[st].districts).forEach(d => {
+                    distSel.innerHTML += `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`;
+                });
+
+                const [lat, lng] = INDIA_ADMIN_DATA[st].coords;
+                if (formMap && formMarker) {
+                    formMap.setView([lat, lng], 8);
+                    formMarker.setLatLng([lat, lng]);
+                    document.getElementById('latInput').value = lat.toFixed(4);
+                    document.getElementById('lngInput').value = lng.toFixed(4);
+                }
+            }
+        }
+
+        function onDistrictChange() {
+            const st = document.getElementById('stateSelect').value;
+            const dist = document.getElementById('districtSelect').value;
+            const talukaSel = document.getElementById('talukaSelect');
+            talukaSel.innerHTML = '<option value="" disabled selected>-- Select Taluka --</option>';
+            document.getElementById('hobliSelect').innerHTML = '<option value="" disabled selected>-- Select Hobli --</option>';
+            document.getElementById('villageSelect').innerHTML = '<option value="" disabled selected>-- Select Village --</option>';
+
+            if (INDIA_ADMIN_DATA[st] && INDIA_ADMIN_DATA[st].districts[dist]) {
+                Object.keys(INDIA_ADMIN_DATA[st].districts[dist]).forEach(t => {
+                    talukaSel.innerHTML += `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`;
+                });
+            }
+        }
+
+        function onTalukaChange() {
+            const st = document.getElementById('stateSelect').value;
+            const dist = document.getElementById('districtSelect').value;
+            const taluka = document.getElementById('talukaSelect').value;
+            const hobliSel = document.getElementById('hobliSelect');
+            hobliSel.innerHTML = '<option value="" disabled selected>-- Select Hobli --</option>';
+            document.getElementById('villageSelect').innerHTML = '<option value="" disabled selected>-- Select Village --</option>';
+
+            if (INDIA_ADMIN_DATA[st]?.districts[dist]?.[taluka]) {
+                Object.keys(INDIA_ADMIN_DATA[st].districts[dist][taluka]).forEach(h => {
+                    hobliSel.innerHTML += `<option value="${escapeHtml(h)}">${escapeHtml(h)}</option>`;
+                });
+            }
+        }
+
+        function onHobliChange() {
+            const st = document.getElementById('stateSelect').value;
+            const dist = document.getElementById('districtSelect').value;
+            const taluka = document.getElementById('talukaSelect').value;
+            const hobli = document.getElementById('hobliSelect').value;
+            const villSel = document.getElementById('villageSelect');
+            villSel.innerHTML = '<option value="" disabled selected>-- Select Village --</option>';
+
+            const hobliObj = INDIA_ADMIN_DATA[st]?.districts[dist]?.[taluka]?.[hobli];
+            if (hobliObj) {
+                hobliObj.villages.forEach(v => {
+                    villSel.innerHTML += `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`;
+                });
+                document.getElementById('pincodeInput').value = hobliObj.pincode || '';
+            }
+        }
+
+        // FORM MAP INITIALIZATION
+        function initFormMap() {
+            const container = document.getElementById('formMap');
+            if (!container) return;
+
+            if (formMap) {
+                formMap.remove();
+                formMap = null;
+            }
+
+            const defaultLat = 20.5937;
+            const defaultLng = 78.9629;
+
+            formMap = L.map('formMap', { zoomControl: true, attributionControl: false }).setView([defaultLat, defaultLng], 5);
+
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(formMap);
+
+            formMarker = L.marker([defaultLat, defaultLng], { draggable: true }).addTo(formMap);
+
+            formMarker.on('dragend', function() {
+                const pos = formMarker.getLatLng();
+                document.getElementById('latInput').value = pos.lat.toFixed(4);
+                document.getElementById('lngInput').value = pos.lng.toFixed(4);
+            });
+
+            formMap.on('click', function(e) {
+                formMarker.setLatLng(e.latlng);
+                document.getElementById('latInput').value = e.latlng.lat.toFixed(4);
+                document.getElementById('lngInput').value = e.latlng.lng.toFixed(4);
+            });
+
+            setTimeout(() => { formMap.invalidateSize(); }, 300);
+        }
+
+        function detectGPSLocation() {
+            if ("geolocation" in navigator) {
+                navigator.geolocation.getCurrentPosition(
+                    (pos) => {
+                        const lat = pos.coords.latitude;
+                        const lng = pos.coords.longitude;
+                        if (formMap && formMarker) {
+                            formMap.setView([lat, lng], 13);
+                            formMarker.setLatLng([lat, lng]);
+                            document.getElementById('latInput').value = lat.toFixed(4);
+                            document.getElementById('lngInput').value = lng.toFixed(4);
+                        }
+                    },
+                    () => { alert("GPS coordinates fallback applied."); },
+                    { timeout: 5000 }
+                );
+            }
+        }
+
+        function previewCitizenImage(e) {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(evt) {
+                    document.getElementById('imagePreview').src = evt.target.result;
+                    document.getElementById('imagePreviewContainer').classList.remove('hidden');
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+
+        function clearPhotoPreview() {
+            document.getElementById('photoInput').value = '';
+            document.getElementById('imagePreviewContainer').classList.add('hidden');
+        }
+
+        // CITIZEN COMPLAINT SUBMIT -> POST /api/tickets (multipart/form-data)
+        async function handleCitizenSubmit(e) {
+            e.preventDefault();
+
+            const submitBtn = document.getElementById('submitComplaintBtn');
+            const originalHtml = submitBtn.innerHTML;
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Submitting to Server...</span>';
+
+            try {
+                const formData = new FormData();
+                formData.append('state', document.getElementById('stateSelect').value);
+                formData.append('district', document.getElementById('districtSelect').value);
+                formData.append('taluka', document.getElementById('talukaSelect').value);
+                formData.append('hobli', document.getElementById('hobliSelect').value);
+                formData.append('village', document.getElementById('villageSelect').value);
+                formData.append('pincode', document.getElementById('pincodeInput').value);
+                formData.append('category', document.getElementById('categorySelect').value);
+                formData.append('priority', document.querySelector('input[name="priority"]:checked').value);
+                formData.append('phone', document.getElementById('contactPhone').value);
+                formData.append('address', document.getElementById('addressInput').value);
+                formData.append('desc', document.getElementById('descInput').value);
+                formData.append('lat', document.getElementById('latInput').value);
+                formData.append('lng', document.getElementById('lngInput').value);
+
+                const photoFile = document.getElementById('photoInput').files[0];
+                if (photoFile) {
+                    formData.append('photo', photoFile);
+                }
+
+                const result = await apiFetch('/tickets', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const created = result.ticket;
+                tickets.unshift(created);
+                checkBackendHealth();
+
+                alert(`Grievance Saved to Database!\nNational Ticket ID: ${created.id}\nAssigned Dept: ${created.dept}`);
+
+                document.getElementById('complaintForm').reset();
+                clearPhotoPreview();
+
+                switchTab('track');
+                document.getElementById('trackSearchInput').value = created.id;
+                renderTrackedTicket(created);
+            } catch (err) {
+                alert(`Failed to submit complaint: ${err.message}`);
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = originalHtml;
+            }
+        }
+
+        // TAB SWITCHING
+        function switchTab(tabKey) {
+            document.querySelectorAll('.nav-tab').forEach(tab => {
+                tab.classList.remove('active', 'border-indSaffron', 'text-indSaffron');
+                tab.classList.add('border-transparent', 'text-slate-300');
+            });
+
+            const activeNav = document.getElementById(`tab-${tabKey}`);
+            if (activeNav) {
+                activeNav.classList.add('active', 'border-indSaffron', 'text-indSaffron');
+                activeNav.classList.remove('border-transparent', 'text-slate-300');
+            }
+
+            document.querySelectorAll('.tab-content').forEach(sec => sec.classList.add('hidden'));
+
+            if (tabKey === 'official') {
+                if (!currentOfficer || !authToken) {
+                    openLoginModal();
+                    switchModalRole('officer');
+                } else {
+                    document.getElementById('sec-official').classList.remove('hidden');
+                    renderOfficialDashboard();
+                }
+            } else {
+                const targetSec = document.getElementById(`sec-${tabKey}`);
+                if (targetSec) targetSec.classList.remove('hidden');
+            }
+
+            if (tabKey === 'map') {
+                setTimeout(initLiveMap, 200);
+            }
+        }
+
+        // LIVE GIS MAP INITIALIZATION
+        async function initLiveMap() {
+            const container = document.getElementById('liveMap');
+            if (!container) return;
+
+            if (!liveMap) {
+                liveMap = L.map('liveMap', { zoomControl: true }).setView([20.5937, 78.9629], 5);
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '&copy; IP-AMS National GIS'
+                }).addTo(liveMap);
+            } else {
+                liveMap.invalidateSize();
+            }
+
+            await refreshLiveMap();
+        }
+
+        async function refreshLiveMap() {
+            await applyLiveMapFilters();
+        }
+
+        async function applyLiveMapFilters() {
+            if (!liveMap) return;
+
+            const stateVal = document.getElementById('mapFilterState').value;
+            const statusVal = document.getElementById('mapFilterStatus').value;
+
+            const params = new URLSearchParams();
+            if (stateVal && stateVal !== 'ALL') params.set('state', stateVal);
+            if (statusVal && statusVal !== 'ALL') params.set('status', statusVal);
+
+            let filtered = [];
+            try {
+                const query = params.toString() ? `?${params.toString()}` : '';
+                const data = await apiFetch(`/tickets${query}`);
+                filtered = data.tickets || [];
+            } catch (err) {
+                console.error('Map filter fetch failed:', err);
+                filtered = tickets.filter(t => {
+                    const matchState = (stateVal === 'ALL' || t.state === stateVal);
+                    const matchStatus = (statusVal === 'ALL' || t.status === statusVal);
+                    return matchState && matchStatus;
+                });
+            }
+
+            mapMarkersList.forEach(m => liveMap.removeLayer(m));
+            mapMarkersList = [];
+
+            filtered.forEach(item => {
+                let colorClass = '#DC2626'; // Red
+                if (item.status === 'Under Review') colorClass = '#F59E0B'; // Orange
+                if (item.status === 'Work Assigned') colorClass = '#0284C7'; // Blue
+                if (item.status === 'Resolved') colorClass = '#16A34A'; // Green
+
+                const customIcon = L.divIcon({
+                    className: 'custom-pin',
+                    html: `<div style="background-color: ${colorClass}; width: 16px; height: 16px; border-radius: 50%; border: 2.5px solid white; box-shadow: 0 4px 8px rgba(0,0,0,0.4);"></div>`,
+                    iconSize: [16, 16]
+                });
+
+                const marker = L.marker([item.lat, item.lng], { icon: customIcon }).addTo(liveMap);
+
+                const photoHtml = item.photo_url
+                    ? `<img src="${escapeHtml(resolveMediaUrl(item.photo_url))}" alt="Evidence" style="width:100%;max-height:90px;object-fit:cover;border-radius:6px;margin-top:4px;">`
+                    : '';
+
+                const popupHtml = `
+                    <div class="p-2 space-y-1 font-sans min-w-[200px]">
+                        <div class="flex justify-between items-center text-xs border-b pb-1 gap-2">
+                            <span class="font-mono font-bold">${escapeHtml(item.id)}</span>
+                            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded text-white" style="background:${colorClass}">${escapeHtml(item.status)}</span>
+                        </div>
+                        <p class="text-xs font-bold text-slate-800">${escapeHtml(item.category)}</p>
+                        <p class="text-[11px] text-slate-500">${escapeHtml(item.village)}, ${escapeHtml(item.district)}, ${escapeHtml(item.state)} (${escapeHtml(item.pincode)})</p>
+                        ${photoHtml}
+                    </div>
+                `;
+
+                marker.bindPopup(popupHtml);
+                mapMarkersList.push(marker);
+            });
+        }
+
+        function resetIndiaMapView() {
+            if (liveMap) liveMap.setView([20.5937, 78.9629], 5);
+        }
+
+        // TICKET TRACKING SEARCH -> GET /api/tickets/track?q=...
+        async function searchTicketStatus() {
+            const query = document.getElementById('trackSearchInput').value.trim();
+            if (!query) return;
+
+            const card = document.getElementById('ticketDetailCard');
+            const matchesBar = document.getElementById('trackMatchesBar');
+
+            try {
+                const data = await apiFetch(`/tickets/track?q=${encodeURIComponent(query)}`);
+                trackedMatches = data.matches || [data.ticket];
+
+                if (trackedMatches.length > 1) {
+                    matchesBar.classList.remove('hidden');
+                    document.getElementById('trackMatchesList').innerHTML = trackedMatches.map((m, idx) => `
+                        <button type="button" onclick="renderTrackedTicket(trackedMatches[${idx}])"
+                            class="px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-200 text-xs font-mono font-bold text-slate-800 transition">
+                            ${escapeHtml(m.id)} • ${escapeHtml(m.status)}
+                        </button>
+                    `).join('');
+                } else {
+                    matchesBar.classList.add('hidden');
+                }
+
+                renderTrackedTicket(data.ticket);
+            } catch (err) {
+                matchesBar.classList.add('hidden');
+                card.classList.add('hidden');
+                alert(err.message || `No record found for "${query}".`);
+            }
+        }
+
+        function renderTrackedTicket(found) {
+            const card = document.getElementById('ticketDetailCard');
+            card.classList.remove('hidden');
+
+            document.getElementById('detailTicketId').innerText = found.id;
+            document.getElementById('detailCategory').innerText = `${found.category} • ${found.district}, ${found.state}`;
+            document.getElementById('detailAdminHierarchy').innerText = `${found.state} > ${found.district} > ${found.taluka} > ${found.hobli} > ${found.village} (${found.pincode})`;
+            document.getElementById('detailDept').innerText = found.dept;
+            document.getElementById('detailDesc').innerText = found.desc;
+
+            const slaMap = { Urgent: 'Within 24 Hours', Medium: 'Within 48 Hours', Low: 'Within 72 Hours' };
+            document.getElementById('detailSLA').innerText = slaMap[found.priority] || 'Within 48 Hours';
+
+            const badge = document.getElementById('detailBadgeStatus');
+            badge.innerText = found.status;
+            if (found.status === 'Pending') badge.className = "px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-800";
+            else if (found.status === 'Resolved') badge.className = "px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800";
+            else if (found.status === 'Work Assigned') badge.className = "px-2.5 py-0.5 rounded-full text-xs font-bold bg-sky-100 text-sky-800";
+            else badge.className = "px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800";
+
+            const photoContainer = document.getElementById('detailPhotoContainer');
+            if (found.photo_url) {
+                const fullUrl = resolveMediaUrl(found.photo_url);
+                document.getElementById('detailPhotoImg').src = fullUrl;
+                document.getElementById('detailPhotoLink').href = fullUrl;
+                photoContainer.classList.remove('hidden');
+            } else {
+                photoContainer.classList.add('hidden');
+            }
+
+            if (found.notes) {
+                document.getElementById('detailNotesContainer').classList.remove('hidden');
+                document.getElementById('detailNotes').innerText = found.notes;
+            } else {
+                document.getElementById('detailNotesContainer').classList.add('hidden');
+            }
+
+            const steps = ["Submitted", "Under Review", "Work Assigned", "Resolved"];
+            let activeStepIndex = 0;
+            if (found.status === 'Under Review') activeStepIndex = 1;
+            if (found.status === 'Work Assigned') activeStepIndex = 2;
+            if (found.status === 'Resolved') activeStepIndex = 3;
+
+            const stepContainer = document.getElementById('timelineStepContainer');
+            stepContainer.innerHTML = steps.map((s, idx) => {
+                let bgClass = "bg-slate-100 text-slate-400 border-slate-200";
+                if (idx <= activeStepIndex) bgClass = "bg-slate-900 text-white border-slate-900";
+                if (idx === activeStepIndex && found.status !== 'Resolved') bgClass = "bg-amber-500 text-slate-950 font-bold border-amber-500 animate-pulse";
+
+                return `
+                    <div class="p-2.5 rounded-xl border ${bgClass} text-xs font-bold flex items-center space-x-2">
+                        <span class="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center text-[10px]">${idx + 1}</span>
+                        <span>${s}</span>
+                    </div>
+                `;
+            }).join('');
+
+            const historySection = document.getElementById('detailHistorySection');
+            const historyList = document.getElementById('detailHistoryList');
+            if (Array.isArray(found.history) && found.history.length > 0) {
+                historySection.classList.remove('hidden');
+                historyList.innerHTML = found.history.map(h => `
+                    <div class="flex items-start justify-between gap-3 bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs">
+                        <div>
+                            <span class="font-bold text-slate-900">${escapeHtml(h.status)}</span>
+                            <span class="text-slate-400 mx-1">•</span>
+                            <span class="text-slate-600">${escapeHtml(h.updated_by)}</span>
+                            <p class="text-slate-700 mt-0.5">${escapeHtml(h.note || '')}</p>
+                        </div>
+                        <span class="text-[10px] font-mono text-slate-400 whitespace-nowrap">${escapeHtml(h.created_at || '')}</span>
+                    </div>
+                `).join('');
+            } else {
+                historySection.classList.add('hidden');
+            }
+        }
+
+        // MODAL LOGIN FUNCTIONS
+        function openLoginModal() {
+            document.getElementById('officerLoginError').classList.add('hidden');
+            document.getElementById('loginModal').classList.remove('hidden');
+        }
+
+        function closeLoginModal() {
+            document.getElementById('loginModal').classList.add('hidden');
+        }
+
+        function switchModalRole(role) {
+            const citizenBtn = document.getElementById('modalRoleCitizenBtn');
+            const officerBtn = document.getElementById('modalRoleOfficerBtn');
+            const citizenForm = document.getElementById('modalCitizenForm');
+            const officerForm = document.getElementById('modalOfficerForm');
+
+            document.getElementById('officerLoginError').classList.add('hidden');
+
+            if (role === 'officer') {
+                officerBtn.className = "py-2.5 rounded-lg bg-white text-slate-900 shadow";
+                citizenBtn.className = "py-2.5 rounded-lg text-slate-500 hover:text-slate-900";
+                citizenForm.classList.add('hidden');
+                officerForm.classList.remove('hidden');
+            } else {
+                citizenBtn.className = "py-2.5 rounded-lg bg-white text-slate-900 shadow";
+                officerBtn.className = "py-2.5 rounded-lg text-slate-500 hover:text-slate-900";
+                officerForm.classList.add('hidden');
+                citizenForm.classList.remove('hidden');
+            }
+        }
+
+        async function handleCitizenLogin() {
+            const phone = document.getElementById('citizenMobileInput').value.trim();
+            if (phone) {
+                try {
+                    await apiFetch('/auth/citizen', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ phone })
+                    });
+                    document.getElementById('contactPhone').value = phone;
+                } catch (err) {
+                    alert(err.message);
+                    return;
+                }
+            }
+            closeLoginModal();
+            switchTab('report');
+        }
+
+        async function performOfficerAuth(email, password, state) {
+            const errBox = document.getElementById('officerLoginError');
+            const btn = document.getElementById('officerLoginBtn');
+            errBox.classList.add('hidden');
+            btn.disabled = true;
+            btn.innerText = 'Authenticating...';
+
+            try {
+                const data = await apiFetch('/auth/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password, state })
+                });
+
+                authToken = data.token;
+                currentOfficer = data.officer;
+                localStorage.setItem(TOKEN_KEY, authToken);
+
+                showOfficialHeaderBadge();
+                closeLoginModal();
+                switchTab('official');
+            } catch (err) {
+                errBox.innerText = err.message || 'Authentication failed.';
+                errBox.classList.remove('hidden');
+            } finally {
+                btn.disabled = false;
+                btn.innerText = 'Authenticate Officer Credentials';
+            }
+        }
+
+        async function handleOfficialLogin(e) {
+            e.preventDefault();
+            const email = document.getElementById('loginEmail').value.trim();
+            const password = document.getElementById('loginPass').value;
+            const state = document.getElementById('loginStateSelect').value;
+            await performOfficerAuth(email, password, state);
+        }
+
+        async function quickRoleLogin(email, password, stateKey) {
+            await performOfficerAuth(email, password, stateKey);
+        }
+
+        function showOfficialHeaderBadge() {
+            document.getElementById('officerBadgeTab').classList.remove('hidden');
+            document.getElementById('authHeaderContainer').innerHTML = `
+                <div class="flex items-center space-x-2">
+                    <span class="text-xs bg-slate-800 text-amber-300 font-bold px-3 py-1.5 rounded-lg border border-slate-700">
+                        <i class="fa-solid fa-user-shield text-emerald-400"></i> ${escapeHtml(currentOfficer.name)}
+                    </span>
+                </div>
+            `;
+        }
+
+        function handleOfficialLogout() {
+            currentOfficer = null;
+            authToken = null;
+            localStorage.removeItem(TOKEN_KEY);
+            document.getElementById('officerBadgeTab').classList.add('hidden');
+            document.getElementById('authHeaderContainer').innerHTML = `
+                <button onclick="openLoginModal()" class="bg-indSaffron hover:bg-amber-600 text-slate-950 font-bold px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg text-xs sm:text-sm shadow transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-user-lock"></i>
+                    <span>Login / Access</span>
+                </button>
+            `;
+            switchTab('report');
+        }
+
+        // OFFICIAL DASHBOARD RENDER -> loads real SQL analytics & tickets
+        async function renderOfficialDashboard() {
+            if (!currentOfficer || !authToken) return;
+
+            document.getElementById('officerNameDisplay').innerText = currentOfficer.name;
+            document.getElementById('officerDeptDisplay').innerText = `${currentOfficer.department} • ${currentOfficer.state}`;
+
+            try {
+                const [analytics] = await Promise.all([
+                    apiFetch('/analytics'),
+                    loadTicketsFromBackend()
+                ]);
+
+                document.getElementById('kpiTotal').innerText = analytics.kpis.total;
+                document.getElementById('kpiPending').innerText = analytics.kpis.pending;
+                document.getElementById('kpiAssigned').innerText = analytics.kpis.assigned;
+                document.getElementById('kpiResolved').innerText = analytics.kpis.resolved;
+                document.getElementById('kpiAvgDays').innerText = `${analytics.kpis.avgResolutionDays} Days`;
+
+                renderOfficialTable();
+                renderDashboardCharts(analytics.byState, analytics.byStatus);
+                checkBackendHealth();
+            } catch (err) {
+                if (err.status === 401) {
+                    alert('Your officer session expired. Please log in again.');
+                    handleOfficialLogout();
+                    openLoginModal();
+                    switchModalRole('officer');
+                } else {
+                    alert(`Failed to load dashboard data: ${err.message}`);
+                }
+            }
+        }
+
+        function renderOfficialTable() {
+            const stateFilter = document.getElementById('officialStateFilter').value;
+            const statusFilter = document.getElementById('officialStatusFilter').value;
+            const tbody = document.getElementById('officialTableBody');
+            if (!tbody) return;
+
+            const filtered = tickets.filter(t => {
+                const matchState = (stateFilter === 'ALL' || t.state === stateFilter);
+                const matchStatus = (statusFilter === 'ALL' || t.status === statusFilter);
+                return matchState && matchStatus;
+            });
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-slate-400">No complaints match the selected filters.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(t => {
+                let badgeClass = "bg-red-100 text-red-800";
+                if (t.status === 'Under Review') badgeClass = "bg-amber-100 text-amber-800";
+                if (t.status === 'Work Assigned') badgeClass = "bg-sky-100 text-sky-800";
+                if (t.status === 'Resolved') badgeClass = "bg-emerald-100 text-emerald-800";
+
+                const photoIcon = t.photo_url ? `<i class="fa-solid fa-camera text-sky-600 ml-1" title="Photo attached"></i>` : '';
+
+                return `
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="p-3 font-mono font-bold text-slate-900 whitespace-nowrap">${escapeHtml(t.id)}${photoIcon}</td>
+                        <td class="p-3">${escapeHtml(t.category)}</td>
+                        <td class="p-3 font-bold text-slate-800">${escapeHtml(t.state)} <br/><span class="text-slate-500 font-normal">${escapeHtml(t.district)}</span></td>
+                        <td class="p-3 text-slate-600">${escapeHtml(t.taluka)} / ${escapeHtml(t.village)}</td>
+                        <td class="p-3 font-mono">${escapeHtml(t.pincode)}</td>
+                        <td class="p-3"><span class="px-2 py-0.5 rounded-full font-bold text-[10px] whitespace-nowrap ${badgeClass}">${escapeHtml(t.status)}</span></td>
+                        <td class="p-3 whitespace-nowrap space-x-1">
+                            <button onclick="openUpdateModal('${escapeHtml(t.id)}')" class="bg-slate-900 hover:bg-slate-800 text-white font-bold px-2.5 py-1 rounded text-[11px] transition">
+                                Action Status
+                            </button>
+                            <button onclick="deleteTicket('${escapeHtml(t.id)}')" class="bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold px-2 py-1 rounded text-[11px] transition" title="Delete ticket">
+                                <i class="fa-solid fa-trash"></i>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function renderDashboardCharts(stateCounts, statusCounts) {
+            const stateCtx = document.getElementById('stateChart');
+            if (stateCtx) {
+                if (stateChartInstance) stateChartInstance.destroy();
+                stateChartInstance = new Chart(stateCtx, {
+                    type: 'bar',
+                    data: {
+                        labels: Object.keys(stateCounts),
+                        datasets: [{
+                            label: 'Complaints',
+                            data: Object.values(stateCounts),
+                            backgroundColor: '#FF9933',
+                            borderRadius: 6
+                        }]
+                    },
+                    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+                });
+            }
+
+            const statusCtx = document.getElementById('statusChart');
+            if (statusCtx) {
+                if (statusChartInstance) statusChartInstance.destroy();
+                statusChartInstance = new Chart(statusCtx, {
+                    type: 'doughnut',
+                    data: {
+                        labels: Object.keys(statusCounts),
+                        datasets: [{
+                            data: Object.values(statusCounts),
+                            backgroundColor: ['#DC2626', '#F59E0B', '#0284C7', '#16A34A']
+                        }]
+                    },
+                    options: { responsive: true, maintainAspectRatio: false }
+                });
+            }
+        }
+
+        function openUpdateModal(ticketId) {
+            activeTargetTicketId = ticketId;
+            const target = tickets.find(t => t.id === ticketId);
+            if (!target) return;
+
+            document.getElementById('modalTargetId').value = target.id;
+            document.getElementById('modalNewStatus').value = target.status;
+            document.getElementById('modalResolutionNote').value = target.notes || "";
+
+            const evidenceBox = document.getElementById('modalEvidenceBox');
+            if (target.photo_url) {
+                const fullUrl = resolveMediaUrl(target.photo_url);
+                document.getElementById('modalEvidenceImg').src = fullUrl;
+                document.getElementById('modalEvidenceLink').href = fullUrl;
+                evidenceBox.classList.remove('hidden');
+            } else {
+                evidenceBox.classList.add('hidden');
+            }
+
+            document.getElementById('updateStatusModal').classList.remove('hidden');
+        }
+
+        function closeUpdateModal() {
+            document.getElementById('updateStatusModal').classList.add('hidden');
+        }
+
+        async function saveTicketStatusUpdate() {
+            if (!activeTargetTicketId) return;
+
+            const status = document.getElementById('modalNewStatus').value;
+            const notes = document.getElementById('modalResolutionNote').value;
+
+            try {
+                await apiFetch(`/tickets/${encodeURIComponent(activeTargetTicketId)}/status`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ status, notes })
+                });
+
+                alert(`Ticket ${activeTargetTicketId} status updated in SQLite database!`);
+                closeUpdateModal();
+                await renderOfficialDashboard();
+                if (liveMap) await applyLiveMapFilters();
+            } catch (err) {
+                alert(`Failed to update ticket: ${err.message}`);
+            }
+        }
+
+        async function deleteTicket(ticketId) {
+            if (!confirm(`Delete ticket ${ticketId} permanently from the database?`)) return;
+            try {
+                await apiFetch(`/tickets/${encodeURIComponent(ticketId)}`, { method: 'DELETE' });
+                await renderOfficialDashboard();
+                if (liveMap) await applyLiveMapFilters();
+            } catch (err) {
+                alert(`Failed to delete ticket: ${err.message}`);
+            }
+        }
+
+        // BILINGUAL & MULTI-LANGUAGE TRANSLATION DICTIONARY
+        const I18N = {
+            EN: {
+                navReport: "File All-India Complaint",
+                navMap: "National GIS Map View",
+                navTrack: "Track Ticket Status",
+                navOfficial: "Government Official Portal",
+                formTitle: "National Infrastructure Grievance Portal"
+            },
+            HI: {
+                navReport: "शिकायत दर्ज करें",
+                navMap: "राष्ट्रीय जीआईएस नक्शा",
+                navTrack: "स्थिति ट्रैक करें",
+                navOfficial: "शासकीय अधिकारी पोर्टल",
+                formTitle: "राष्ट्रीय जन शिकायत पोर्टल"
+            },
+            KN: {
+                navReport: "ದೂರು ಸಲ್ಲಿಸಿ",
+                navMap: "ರಾಷ್ಟ್ರೀಯ ಜಿಐಎಸ್ ನಕ್ಷೆ",
+                navTrack: "ಸ್ಥಿತಿ ಪರಿಶೀಲಿಸಿ",
+                navOfficial: "ಸರ್ಕಾರಿ ಅಧಿಕಾರಿ ಪೋರ್ಟಲ್",
+                formTitle: "ರಾಷ್ಟ್ರೀಯ ದೂರು ಪೋರ್ಟಲ್"
+            }
+        };
+
+        function setLanguage(lang) {
+            const dict = I18N[lang] || I18N.EN;
+            Object.keys(dict).forEach(key => {
+                const el = document.querySelector(`[data-i18n="${key}"]`);
+                if (el) el.innerText = dict[key];
+            });
+        }
+    </script>
+</body>
+</html>
