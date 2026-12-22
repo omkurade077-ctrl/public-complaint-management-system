@@ -1,3 +1,4 @@
+
 require('dotenv').config();
 
 const fs = require('node:fs');
@@ -8,7 +9,7 @@ const cors = require('cors');
 const multer = require('multer');
 const bcrypt = require('bcryptjs');
 
-const { db, dbPath } = require('./db/database');
+const { pool, initDatabase } = require('./db/database');
 const { generateOfficerToken, requireOfficerAuth } = require('./middleware/auth');
 
 const app = express();
@@ -19,16 +20,13 @@ if (!fs.existsSync(uploadsDir)) {
     fs.mkdirSync(uploadsDir, { recursive: true });
 }
 
-// Middleware
 app.use(cors());
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true }));
 
-// Static assets: uploaded evidence photos & frontend portal
 app.use('/uploads', express.static(uploadsDir));
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Configure multer for geo-tagged evidence photo uploads
 const ALLOWED_MIME_TYPES = {
     'image/jpeg': '.jpg',
     'image/png': '.png',
@@ -40,14 +38,14 @@ const storage = multer.diskStorage({
     destination: (_req, _file, cb) => cb(null, uploadsDir),
     filename: (_req, file, cb) => {
         const ext = ALLOWED_MIME_TYPES[file.mimetype] || '.jpg';
-        const uniqueName = `evidence-${Date.now()}-${crypto.randomBytes(6).toString('hex')}${ext}`;
-        cb(null, uniqueName);
+        const name = `evidence-${Date.now()}-${crypto.randomBytes(6).toString('hex')}${ext}`;
+        cb(null, name);
     }
 });
 
 const upload = multer({
     storage,
-    limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB max
+    limits: { fileSize: 5 * 1024 * 1024 },
     fileFilter: (_req, file, cb) => {
         if (!ALLOWED_MIME_TYPES[file.mimetype]) {
             return cb(new Error('Only JPG, PNG, WEBP, or GIF image files are allowed.'));
@@ -56,7 +54,9 @@ const upload = multer({
     }
 });
 
-// Helper: assign department from complaint category
+const asyncHandler = (fn) => (req, res, next) =>
+    Promise.resolve(fn(req, res, next)).catch(next);
+
 function assignDepartment(category) {
     const value = String(category || '');
     if (value.includes('Electricity')) return 'DISCOM Power Grid Cell';
@@ -70,54 +70,56 @@ function assignDepartment(category) {
     return 'State PWD Assistant Executive Engineer';
 }
 
-// Helper: generate unique National Ticket ID
-function generateUniqueTicketId() {
-    const checkStmt = db.prepare('SELECT 1 FROM tickets WHERE id = ?');
+async function generateUniqueTicketId() {
     for (let attempt = 0; attempt < 25; attempt++) {
         const year = new Date().getFullYear();
         const digits = crypto.randomInt(10000, 99999);
         const candidate = `IND-${year}-${digits}`;
-        if (!checkStmt.get(candidate)) return candidate;
+
+        const result = await pool.query(
+            'SELECT 1 FROM tickets WHERE id = $1',
+            [candidate]
+        );
+
+        if (result.rowCount === 0) return candidate;
     }
+
     return `IND-${new Date().getFullYear()}-${Date.now().toString().slice(-6)}`;
 }
 
-// Helper: attach audit history to a ticket row
-function attachHistory(ticket) {
+async function attachHistory(ticket) {
     if (!ticket) return null;
-    const history = db.prepare(`
-        SELECT id, status, note, updated_by, created_at
-        FROM ticket_history
-        WHERE ticket_id = ?
-        ORDER BY id ASC
-    `).all(ticket.id);
-    return { ...ticket, history };
+
+    const result = await pool.query(
+        `SELECT id, status, note, updated_by, created_at
+         FROM ticket_history
+         WHERE ticket_id = $1
+         ORDER BY id ASC`,
+        [ticket.id]
+    );
+
+    return { ...ticket, history: result.rows };
 }
 
 const VALID_PRIORITIES = new Set(['Low', 'Medium', 'Urgent']);
 const VALID_STATUSES = new Set(['Pending', 'Under Review', 'Work Assigned', 'Resolved']);
 
-// ============================================================================
 // 1. HEALTH CHECK
-// ============================================================================
-app.get('/api/health', (_req, res) => {
-    const total = db.prepare('SELECT COUNT(*) AS count FROM tickets').get().count;
+app.get('/api/health', asyncHandler(async (_req, res) => {
+    const result = await pool.query('SELECT COUNT(*)::int AS count FROM tickets');
+
     res.json({
         status: 'ok',
         service: 'IP-AMS Backend API',
-        database: 'SQLite (node:sqlite)',
-        dbPath,
-        ticketsCount: total,
+        database: 'Supabase PostgreSQL',
+        ticketsCount: result.rows[0].count,
         timestamp: new Date().toISOString()
     });
-});
+}));
 
-// ============================================================================
-// 2. AUTHENTICATION ROUTES
-// ============================================================================
+// 2. AUTHENTICATION
 
-// Officer login (email + password verified against bcrypt hash in SQLite)
-app.post('/api/auth/login', (req, res) => {
+app.post('/api/auth/login', asyncHandler(async (req, res) => {
     const email = String(req.body.email || '').trim().toLowerCase();
     const password = String(req.body.password || '');
     const selectedState = req.body.state ? String(req.body.state).trim() : null;
@@ -126,18 +128,21 @@ app.post('/api/auth/login', (req, res) => {
         return res.status(400).json({ error: 'Email and password are required.' });
     }
 
-    const officer = db.prepare(`
-        SELECT id, name, email, password_hash, department, state
-        FROM officers
-        WHERE email = ?
-    `).get(email);
+    const result = await pool.query(
+        `SELECT id, name, email, password_hash, department, state
+         FROM officers WHERE email = $1`,
+        [email]
+    );
 
-    if (!officer || !bcrypt.compareSync(password, officer.password_hash)) {
+    const officer = result.rows[0];
+
+    if (!officer || !(await bcrypt.compare(password, officer.password_hash))) {
         return res.status(401).json({ error: 'Invalid officer email or password.' });
     }
 
-    // Union/ALL officers may choose a state jurisdiction at login; state-scoped officers keep theirs
-    const activeState = officer.state === 'ALL' && selectedState ? selectedState : officer.state;
+    const activeState = officer.state === 'ALL' && selectedState
+        ? selectedState
+        : officer.state;
 
     const safeOfficer = {
         id: officer.id,
@@ -150,126 +155,138 @@ app.post('/api/auth/login', (req, res) => {
 
     const token = generateOfficerToken(safeOfficer);
     res.json({ token, officer: safeOfficer });
-});
+}));
 
-// Verify active officer session
 app.get('/api/auth/me', requireOfficerAuth, (req, res) => {
     res.json({ officer: req.officer });
 });
 
-// Citizen quick mobile access (records citizen mobile number in SQLite)
-app.post('/api/auth/citizen', (req, res) => {
+app.post('/api/auth/citizen', asyncHandler(async (req, res) => {
     const phone = String(req.body.phone || '').trim();
+
     if (!/^\d{10}$/.test(phone)) {
         return res.status(400).json({ error: 'Please enter a valid 10-digit mobile number.' });
     }
 
-    db.prepare(`
-        INSERT INTO citizens (phone, last_login_at)
-        VALUES (?, datetime('now'))
-        ON CONFLICT(phone) DO UPDATE SET last_login_at = datetime('now')
-    `).run(phone);
+    await pool.query(
+        `INSERT INTO citizens (phone, last_login_at)
+         VALUES ($1, NOW())
+         ON CONFLICT(phone)
+         DO UPDATE SET last_login_at = NOW()`,
+        [phone]
+    );
 
-    const citizen = db.prepare('SELECT id, phone, last_login_at FROM citizens WHERE phone = ?').get(phone);
+    const result = await pool.query(
+        'SELECT id, phone, last_login_at FROM citizens WHERE phone = $1',
+        [phone]
+    );
+
     res.json({
         message: 'Citizen mobile verified for demo session.',
-        citizen
+        citizen: result.rows[0]
     });
-});
+}));
 
-// ============================================================================
-// 3. TICKET ROUTES (PUBLIC CITIZEN + PROTECTED OFFICER)
-// ============================================================================
+// 3. TICKET ROUTES
 
-// List all tickets with optional filters (?state=...&status=...&category=...)
-app.get('/api/tickets', (req, res) => {
+app.get('/api/tickets', asyncHandler(async (req, res) => {
     const { state, status, category } = req.query;
     const clauses = [];
     const params = [];
 
     if (state && state !== 'ALL') {
-        clauses.push('state = ?');
         params.push(String(state));
+        clauses.push(`state = $${params.length}`);
     }
+
     if (status && status !== 'ALL') {
-        clauses.push('status = ?');
         params.push(String(status));
+        clauses.push(`status = $${params.length}`);
     }
+
     if (category && category !== 'ALL') {
-        clauses.push('category = ?');
         params.push(String(category));
+        clauses.push(`category = $${params.length}`);
     }
 
-    const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
-    const tickets = db.prepare(`
-        SELECT * FROM tickets
-        ${whereSql}
-        ORDER BY created_at DESC, rowid DESC
-    `).all(...params);
+    const whereSql = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
 
-    res.json({ tickets });
-});
+    const result = await pool.query(
+        `SELECT * FROM tickets
+         ${whereSql}
+         ORDER BY created_at DESC, id DESC`,
+        params
+    );
 
-// Track ticket by Ticket ID or 10-digit mobile number (must come BEFORE /:id)
-app.get('/api/tickets/track', (req, res) => {
+    res.json({ tickets: result.rows });
+}));
+
+app.get('/api/tickets/track', asyncHandler(async (req, res) => {
     const query = String(req.query.q || '').trim();
+
     if (!query) {
-        return res.status(400).json({ error: 'Please provide a Ticket ID or 10-digit mobile number.' });
+        return res.status(400).json({
+            error: 'Please provide a Ticket ID or 10-digit mobile number.'
+        });
     }
 
-    const matches = db.prepare(`
-        SELECT * FROM tickets
-        WHERE UPPER(id) = UPPER(?) OR phone = ?
-        ORDER BY created_at DESC, rowid DESC
-    `).all(query, query);
+    const result = await pool.query(
+        `SELECT * FROM tickets
+         WHERE UPPER(id) = UPPER($1) OR phone = $2
+         ORDER BY created_at DESC, id DESC`,
+        [query, query]
+    );
 
-    if (matches.length === 0) {
-        return res.status(404).json({ error: `No record found for "${query}". Check Ticket ID or Phone.` });
+    if (result.rows.length === 0) {
+        return res.status(404).json({
+            error: `No record found for "${query}". Check Ticket ID or Phone.`
+        });
     }
 
-    const enriched = matches.map(attachHistory);
+    const enriched = await Promise.all(result.rows.map(attachHistory));
+
     res.json({
         ticket: enriched[0],
         matches: enriched
     });
-});
+}));
 
-// Get single ticket with full history
-app.get('/api/tickets/:id', (req, res) => {
-    const ticket = db.prepare('SELECT * FROM tickets WHERE UPPER(id) = UPPER(?)').get(req.params.id.trim());
+app.get('/api/tickets/:id', asyncHandler(async (req, res) => {
+    const result = await pool.query(
+        'SELECT * FROM tickets WHERE UPPER(id) = UPPER($1)',
+        [req.params.id.trim()]
+    );
+
+    const ticket = result.rows[0];
+
     if (!ticket) {
         return res.status(404).json({ error: 'Ticket not found.' });
     }
-    res.json({ ticket: attachHistory(ticket) });
-});
 
-// Submit a new citizen complaint (supports multipart/form-data with optional photo OR JSON)
+    res.json({ ticket: await attachHistory(ticket) });
+}));
+
+// Submit a new complaint with optional photo
 app.post('/api/tickets', (req, res, next) => {
     upload.single('photo')(req, res, (err) => {
         if (err) {
-            return res.status(400).json({ error: err.message || 'Invalid photo upload.' });
+            return res.status(400).json({
+                error: err.message || 'Invalid photo upload.'
+            });
         }
         next();
     });
-}, (req, res) => {
+}, asyncHandler(async (req, res) => {
     const {
-        category,
-        state,
-        district,
-        taluka,
-        hobli,
-        village,
-        pincode,
-        priority = 'Low',
-        phone,
-        lat,
-        lng,
-        address,
-        desc
+        category, state, district, taluka, hobli, village,
+        pincode, priority = 'Low', phone, lat, lng, address, desc
     } = req.body;
 
-    // Validate required fields
-    const requiredFields = { category, state, district, taluka, hobli, village, pincode, phone, address, desc };
+    const requiredFields = {
+        category, state, district, taluka, hobli,
+        village, pincode, phone, address, desc
+    };
+
     for (const [field, value] of Object.entries(requiredFields)) {
         if (!value || !String(value).trim()) {
             if (req.file) fs.unlink(req.file.path, () => {});
@@ -293,50 +310,54 @@ app.post('/api/tickets', (req, res, next) => {
     const safeLat = Number.isFinite(parsedLat) ? parsedLat : 20.5937;
     const safeLng = Number.isFinite(parsedLng) ? parsedLng : 78.9629;
 
-    const id = generateUniqueTicketId();
+    const id = await generateUniqueTicketId();
     const dept = assignDepartment(category);
     const date = new Date().toISOString().split('T')[0];
     const photoUrl = req.file ? `/uploads/${req.file.filename}` : null;
 
-    db.prepare(`
-        INSERT INTO tickets (
-            id, category, state, district, taluka, hobli, village, pincode,
-            priority, phone, lat, lng, address, desc, photo_url, status, dept, notes, date
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?, '', ?)
-    `).run(
-        id,
-        String(category).trim(),
-        String(state).trim(),
-        String(district).trim(),
-        String(taluka).trim(),
-        String(hobli).trim(),
-        String(village).trim(),
-        String(pincode).trim(),
-        cleanPriority,
-        String(phone).trim(),
-        safeLat,
-        safeLng,
-        String(address).trim(),
-        String(desc).trim(),
-        photoUrl,
-        dept,
-        date
-    );
+    try {
+        await pool.query(
+            `INSERT INTO tickets (
+                id, category, state, district, taluka, hobli, village, pincode,
+                priority, phone, lat, lng, address, "desc", photo_url,
+                status, dept, notes, date
+            ) VALUES (
+                $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
+                $11,$12,$13,$14,$15,'Pending',$16,'',$17
+            )`,
+            [
+                id, String(category).trim(), String(state).trim(),
+                String(district).trim(), String(taluka).trim(),
+                String(hobli).trim(), String(village).trim(),
+                String(pincode).trim(), cleanPriority, String(phone).trim(),
+                safeLat, safeLng, String(address).trim(),
+                String(desc).trim(), photoUrl, dept, date
+            ]
+        );
 
-    db.prepare(`
-        INSERT INTO ticket_history (ticket_id, status, note, updated_by)
-        VALUES (?, 'Pending', ?, 'Citizen Submission')
-    `).run(id, `Grievance registered and auto-routed to ${dept}.`);
+        await pool.query(
+            `INSERT INTO ticket_history (ticket_id, status, note, updated_by)
+             VALUES ($1, 'Pending', $2, 'Citizen Submission')`,
+            [id, `Grievance registered and auto-routed to ${dept}.`]
+        );
 
-    const created = db.prepare('SELECT * FROM tickets WHERE id = ?').get(id);
-    res.status(201).json({
-        message: 'Grievance registered successfully.',
-        ticket: attachHistory(created)
-    });
-});
+        const created = await pool.query(
+            'SELECT * FROM tickets WHERE id = $1',
+            [id]
+        );
 
-// Update complaint status & officer remarks (Protected: Officers only)
-app.patch('/api/tickets/:id/status', requireOfficerAuth, (req, res) => {
+        res.status(201).json({
+            message: 'Grievance registered successfully.',
+            ticket: await attachHistory(created.rows[0])
+        });
+    } catch (error) {
+        if (req.file) fs.unlink(req.file.path, () => {});
+        throw error;
+    }
+}));
+
+// Update complaint status
+app.patch('/api/tickets/:id/status', requireOfficerAuth, asyncHandler(async (req, res) => {
     const ticketId = req.params.id.trim();
     const { status, notes = '' } = req.body;
 
@@ -346,42 +367,76 @@ app.patch('/api/tickets/:id/status', requireOfficerAuth, (req, res) => {
         });
     }
 
-    const existing = db.prepare('SELECT * FROM tickets WHERE UPPER(id) = UPPER(?)').get(ticketId);
+    const result = await pool.query(
+        'SELECT * FROM tickets WHERE UPPER(id) = UPPER($1)',
+        [ticketId]
+    );
+
+    const existing = result.rows[0];
+
     if (!existing) {
         return res.status(404).json({ error: 'Ticket not found.' });
     }
 
     const cleanNotes = String(notes).trim();
-    db.prepare(`
-        UPDATE tickets
-        SET status = ?, notes = ?, updated_at = datetime('now')
-        WHERE id = ?
-    `).run(status, cleanNotes, existing.id);
+    const client = await pool.connect();
 
-    db.prepare(`
-        INSERT INTO ticket_history (ticket_id, status, note, updated_by)
-        VALUES (?, ?, ?, ?)
-    `).run(
-        existing.id,
-        status,
-        cleanNotes || `Status changed to ${status}.`,
-        req.officer.name
+    try {
+        await client.query('BEGIN');
+
+        await client.query(
+            `UPDATE tickets
+             SET status = $1, notes = $2, updated_at = NOW()
+             WHERE id = $3`,
+            [status, cleanNotes, existing.id]
+        );
+
+        await client.query(
+            `INSERT INTO ticket_history (ticket_id, status, note, updated_by)
+             VALUES ($1, $2, $3, $4)`,
+            [
+                existing.id,
+                status,
+                cleanNotes || `Status changed to ${status}.`,
+                req.officer.name
+            ]
+        );
+
+        await client.query('COMMIT');
+    } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+    } finally {
+        client.release();
+    }
+
+    const updated = await pool.query(
+        'SELECT * FROM tickets WHERE id = $1',
+        [existing.id]
     );
 
-    const updated = db.prepare('SELECT * FROM tickets WHERE id = ?').get(existing.id);
     res.json({
         message: `Ticket ${existing.id} updated successfully.`,
-        ticket: attachHistory(updated)
+        ticket: await attachHistory(updated.rows[0])
     });
-});
+}));
 
-// Delete a ticket (Protected: Officers only — useful for cleaning up test submissions)
-app.delete('/api/tickets/:id', requireOfficerAuth, (req, res) => {
+// Delete a complaint
+app.delete('/api/tickets/:id', requireOfficerAuth, asyncHandler(async (req, res) => {
     const ticketId = req.params.id.trim();
-    const existing = db.prepare('SELECT * FROM tickets WHERE UPPER(id) = UPPER(?)').get(ticketId);
+
+    const result = await pool.query(
+        'SELECT * FROM tickets WHERE UPPER(id) = UPPER($1)',
+        [ticketId]
+    );
+
+    const existing = result.rows[0];
+
     if (!existing) {
         return res.status(404).json({ error: 'Ticket not found.' });
     }
+
+    await pool.query('DELETE FROM tickets WHERE id = $1', [existing.id]);
 
     if (existing.photo_url) {
         const filename = path.basename(existing.photo_url);
@@ -391,49 +446,51 @@ app.delete('/api/tickets/:id', requireOfficerAuth, (req, res) => {
         }
     }
 
-    db.prepare('DELETE FROM tickets WHERE id = ?').run(existing.id);
     res.json({ message: `Ticket ${existing.id} deleted.` });
-});
+}));
 
-// ============================================================================
-// 4. ANALYTICS ROUTE (Protected: Officers only)
-// ============================================================================
-app.get('/api/analytics', requireOfficerAuth, (_req, res) => {
-    const kpiRow = db.prepare(`
+// 4. ANALYTICS
+
+app.get('/api/analytics', requireOfficerAuth, asyncHandler(async (_req, res) => {
+    const kpiResult = await pool.query(`
         SELECT
-            COUNT(*) AS total,
-            SUM(CASE WHEN status = 'Pending' THEN 1 ELSE 0 END) AS pending,
-            SUM(CASE WHEN status = 'Under Review' THEN 1 ELSE 0 END) AS underReview,
-            SUM(CASE WHEN status = 'Work Assigned' THEN 1 ELSE 0 END) AS workAssigned,
-            SUM(CASE WHEN status = 'Resolved' THEN 1 ELSE 0 END) AS resolved
+            COUNT(*)::int AS total,
+            COUNT(*) FILTER (WHERE status = 'Pending')::int AS pending,
+            COUNT(*) FILTER (WHERE status = 'Under Review')::int AS "underReview",
+            COUNT(*) FILTER (WHERE status = 'Work Assigned')::int AS "workAssigned",
+            COUNT(*) FILTER (WHERE status = 'Resolved')::int AS resolved
         FROM tickets
-    `).get();
+    `);
 
-    const byStateRows = db.prepare(`
-        SELECT state, COUNT(*) AS count
+    const byStateResult = await pool.query(`
+        SELECT state, COUNT(*)::int AS count
         FROM tickets
         GROUP BY state
         ORDER BY count DESC
-    `).all();
+    `);
 
-    const byCategoryRows = db.prepare(`
-        SELECT category, COUNT(*) AS count
+    const byCategoryResult = await pool.query(`
+        SELECT category, COUNT(*)::int AS count
         FROM tickets
         GROUP BY category
         ORDER BY count DESC
-    `).all();
+    `);
 
-    const resolvedTiming = db.prepare(`
-        SELECT AVG(MAX(0.1, julianday(updated_at) - julianday(created_at))) AS avgDays
+    const timingResult = await pool.query(`
+        SELECT AVG(
+            GREATEST(0.1, EXTRACT(EPOCH FROM (updated_at - created_at)) / 86400.0)
+        ) AS "avgDays"
         FROM tickets
         WHERE status = 'Resolved'
-    `).get();
+    `);
+
+    const kpiRow = kpiResult.rows[0];
 
     const byState = {};
-    for (const row of byStateRows) byState[row.state] = row.count;
+    for (const row of byStateResult.rows) byState[row.state] = row.count;
 
     const byCategory = {};
-    for (const row of byCategoryRows) byCategory[row.category] = row.count;
+    for (const row of byCategoryResult.rows) byCategory[row.category] = row.count;
 
     const byStatus = {
         Pending: kpiRow.pending || 0,
@@ -442,8 +499,8 @@ app.get('/api/analytics', requireOfficerAuth, (_req, res) => {
         Resolved: kpiRow.resolved || 0
     };
 
-    const avgDays = resolvedTiming && resolvedTiming.avgDays != null
-        ? Number(resolvedTiming.avgDays).toFixed(1)
+    const avgDays = timingResult.rows[0].avgDays != null
+        ? Number(timingResult.rows[0].avgDays).toFixed(1)
         : '0.0';
 
     res.json({
@@ -460,27 +517,32 @@ app.get('/api/analytics', requireOfficerAuth, (_req, res) => {
         byStatus,
         byCategory
     });
-});
+}));
 
-// Fallback for unknown API routes
 app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'API endpoint not found.' });
 });
 
-// Serve index.html for root route
 app.get('*', (_req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
-app.listen(PORT, () => {
-    console.log('=======================================================');
-    console.log(`  IP-AMS Backend Server running at http://localhost:${PORT}`);
-    console.log(`  SQLite Database : ${dbPath}`);
-    console.log(`  Uploads Folder  : ${uploadsDir}`);
-    console.log('  Demo Officers   :');
-    console.log('    official@gov.in    / admin123  (All-India Union)');
-    console.log('    pwd@gov.in         / pwd123    (Karnataka PWD)');
-    console.log('    electricity@gov.in / discom123 (Maharashtra DISCOM)');
-    console.log('    water@gov.in       / water123  (Tamil Nadu Water)');
-    console.log('=======================================================');
+// Error handler
+app.use((err, _req, res, _next) => {
+    console.error('Request error:', err.message);
+    res.status(500).json({ error: 'An internal server error occurred.' });
 });
+
+// Start only after PostgreSQL connection and initialization succeed
+initDatabase()
+    .then(() => {
+        app.listen(PORT, () => {
+            console.log(`IP-AMS server running on port ${PORT}`);
+            console.log('Database: Supabase PostgreSQL');
+            console.log(`Uploads folder: ${uploadsDir}`);
+        });
+    })
+    .catch((error) => {
+        console.error('Database initialization failed:', error.message);
+        process.exit(1);
+    });
